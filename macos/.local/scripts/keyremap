@@ -45,10 +45,17 @@ apply() {
   return 0
 }
 
-# Usage: write_plist <name> <match> <mapping>
+# Usage: write_plist <name> <match> <mapping> [interval]
 # Runs hidutil directly, so only hidutil needs Input Monitoring. A real file,
-# launchd can skip symlinked plists.
+# launchd can skip symlinked plists. The optional interval (seconds) reruns it,
+# so a keyboard that reconnects (e.g. via a dock) gets the mapping again.
 write_plist() {
+  interval=""
+  if [ -n "$4" ]; then
+    interval="<key>StartInterval</key>
+  <integer>$4</integer>"
+  fi
+
   mkdir -p "$agents_dir"
   rm -f "$agents_dir/$label_prefix.$1.plist"
   cat >"$agents_dir/$label_prefix.$1.plist" <<PLIST
@@ -69,6 +76,7 @@ write_plist() {
   </array>
   <key>RunAtLoad</key>
   <true/>
+  $interval
   <key>StandardErrorPath</key>
   <string>/tmp/$label_prefix.$1.err</string>
 </dict>
@@ -76,10 +84,10 @@ write_plist() {
 PLIST
 }
 
-# Usage: load_agent <name> <match> <mapping>, installs and starts one LaunchAgent
+# Usage: load_agent <name> <match> <mapping> [interval], installs and starts one LaunchAgent
 load_agent() {
   launchctl bootout "gui/$(id -u)/$label_prefix.$1" 2>/dev/null
-  write_plist "$1" "$2" "$3"
+  write_plist "$1" "$2" "$3" "$4"
 
   # Bootstrap can fail with "5: Input/output error" while the bootout finishes
   if ! launchctl bootstrap "gui/$(id -u)" "$agents_dir/$label_prefix.$1.plist" 2>/dev/null; then
@@ -89,10 +97,11 @@ load_agent() {
   echo "Loaded $label_prefix.$1"
 }
 
-# Installs and starts one LaunchAgent per keyboard
+# Installs and starts one LaunchAgent per keyboard. Only the Logitech one
+# reconnects, so only that one reruns every 60 seconds.
 load() {
   load_agent builtin "$builtin_match" "$(builtin_mapping)" || return 1
-  load_agent logitech "$logitech_match" "$(logitech_mapping)"
+  load_agent logitech "$logitech_match" "$(logitech_mapping)" 60
 }
 
 # Removes the LaunchAgents and resets the key mappings

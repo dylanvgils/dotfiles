@@ -217,7 +217,7 @@ The install script can be tested on Linux in a fresh Ubuntu container, this requ
 
 ## 6. macOS key remapping
 
-The `macos` package remaps keys with `hidutil`, applied at login by LaunchAgents (`make all` installs them, `make delete` removes them):
+The `macos` package remaps keys with `hidutil`, applied at login by LaunchAgents (the Logitech one also every minute, so a reconnected keyboard gets it back) (`make all` installs them, `make delete` removes them):
 
 - Built-in keyboard: §/± and `/~ are swapped.
 - Logitech keyboards: the context menu key becomes right Option.
