@@ -219,7 +219,7 @@ The install script can be tested on Linux in a fresh Ubuntu container, this requ
 
 The `macos` package remaps keys with `hidutil`, applied at login by LaunchAgents (the Logitech one also every minute, so a reconnected keyboard gets it back) (`make all` installs them, `make delete` removes them):
 
-- Built-in keyboard: §/± and `/~ are swapped.
+- Built-in ISO keyboard: §/± and `/~ are swapped. Skipped on a US (ANSI) keyboard, which has no § key.
 - Logitech keyboards: the context menu key becomes right Option.
 
 Set up once after the first `make all`:
