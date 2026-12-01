@@ -1,6 +1,6 @@
 #!/bin/sh
 # Remaps keys on macOS with hidutil, loaded at login by LaunchAgents:
-#   - Built-in keyboard: swaps the §/± key and the `/~ key
+#   - Built-in ISO keyboard: swaps the §/± key and the `/~ key (US/ANSI: skipped)
 #   - Logitech keyboard: context menu key -> right Option (menu_key_target)
 
 #
@@ -26,7 +26,22 @@ map() {
   printf '{"HIDKeyboardModifierMappingSrc":%s,"HIDKeyboardModifierMappingDst":%s}' "$1" "$2"
 }
 
-# Built-in keyboard: §/± (0x64) <-> `/~ (0x35)
+# Succeeds when the built-in keyboard is ANSI (StandardType 0; 1 = ISO, 2 = JIS).
+# ANSI has no §/± key, so the swap would turn `/~ into §/±. Unknown -> not ANSI.
+builtin_is_ansi() {
+  standard_type=$(
+    ioreg -r -k KeyboardLanguage -d 1 -w0 | awk '
+      /^\+-o/ { builtin = 0; type = "" }
+      /^ *"Built-In" = Yes/ { builtin = 1 }
+      /^ *"StandardType" = / { type = $NF }
+      builtin && type != "" { print type; exit }
+    '
+  )
+  [ "$standard_type" = "0" ]
+}
+
+# Built-in ISO keyboard: §/± (0x64) <-> `/~ (0x35), Apple ISO keyboards report
+# these two keys swapped
 builtin_mapping() {
   echo "{\"UserKeyMapping\":[$(map 0x700000064 0x700000035),$(map 0x700000035 0x700000064)]}"
 }
@@ -38,7 +53,11 @@ logitech_mapping() {
 
 # Each --set replaces the whole mapping, so this is safe to repeat
 apply() {
-  "$hidutil" property --match "$builtin_match" --set "$(builtin_mapping)" >/dev/null
+  if builtin_is_ansi; then
+    clear_mapping "$builtin_match"
+  else
+    "$hidutil" property --match "$builtin_match" --set "$(builtin_mapping)" >/dev/null
+  fi
   "$hidutil" property --match "$logitech_match" --set "$(logitech_mapping)" >/dev/null
 
   # A missing keyboard is not an error
@@ -97,22 +116,44 @@ load_agent() {
   echo "Loaded $label_prefix.$1"
 }
 
+# Usage: clear_mapping <match>, resets the key mapping of the matched keyboards
+clear_mapping() {
+  "$hidutil" property --match "$1" --set '{"UserKeyMapping":[]}' >/dev/null
+}
+
+# Usage: remove_agent <name>, stops and deletes one LaunchAgent
+remove_agent() {
+  launchctl bootout "gui/$(id -u)/$label_prefix.$1" 2>/dev/null
+  rm -f "$agents_dir/$label_prefix.$1.plist"
+}
+
+# Built-in keyboard: swap on ISO; on ANSI removes an agent and mapping left by
+# an earlier load
+load_builtin() {
+  if builtin_is_ansi; then
+    remove_agent builtin
+    clear_mapping "$builtin_match"
+    echo "US (ANSI) built-in keyboard, skipped the §/\` swap"
+    return 0
+  fi
+  load_agent builtin "$builtin_match" "$(builtin_mapping)"
+}
+
 # Installs and starts one LaunchAgent per keyboard. Only the Logitech one
 # reconnects, so only that one reruns every 60 seconds.
 load() {
-  load_agent builtin "$builtin_match" "$(builtin_mapping)" || return 1
+  load_builtin || return 1
   load_agent logitech "$logitech_match" "$(logitech_mapping)" 60
 }
 
 # Removes the LaunchAgents and resets the key mappings
 unload() {
   for name in builtin logitech; do
-    launchctl bootout "gui/$(id -u)/$label_prefix.$name" 2>/dev/null
-    rm -f "$agents_dir/$label_prefix.$name.plist"
+    remove_agent "$name"
   done
 
-  "$hidutil" property --match "$builtin_match" --set '{"UserKeyMapping":[]}' >/dev/null
-  "$hidutil" property --match "$logitech_match" --set '{"UserKeyMapping":[]}' >/dev/null
+  clear_mapping "$builtin_match"
+  clear_mapping "$logitech_match"
   "$hidutil" property --set '{"UserKeyMapping":[]}' >/dev/null
   echo "Unloaded the keyremap LaunchAgents and reset the key mappings"
 }

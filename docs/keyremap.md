@@ -5,6 +5,9 @@ This page lists commands to debug the macOS key remapping, see the [README](../R
 # Connected keyboards with their VendorID and ProductID
 hidutil list
 
+# Built-in keyboard layout: StandardType 0 = ANSI (swap skipped), 1 = ISO, 2 = JIS
+ioreg -r -k KeyboardLanguage -d 1 -w0 | grep -E '^ *"(Built-In|KeyboardLanguage|StandardType)" ='
+
 # Stored mappings per keyboard (also shown when Input Monitoring is missing)
 hidutil property --match '{"Built-In":true}' --get UserKeyMapping | head -20
 hidutil property --match '{"VendorID":0x46d}' --get UserKeyMapping
